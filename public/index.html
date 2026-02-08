@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agency Completion — Operator Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'SF Mono', 'Fira Code', monospace; background: #0a0a0a; color: #e0e0e0; padding: 20px; }
+    h1 { font-size: 1.4em; margin-bottom: 4px; color: #00ff88; }
+    .subtitle { color: #666; font-size: 0.85em; margin-bottom: 20px; }
+    
+    .setup { background: #1a1a1a; border: 1px solid #333; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    .setup label { display: block; color: #888; font-size: 0.8em; margin-bottom: 4px; }
+    .setup input { background: #0a0a0a; border: 1px solid #444; color: #fff; padding: 8px 12px; border-radius: 4px; width: 100%; font-family: inherit; font-size: 0.85em; }
+    .setup input:focus { outline: none; border-color: #00ff88; }
+    .setup .row { display: flex; gap: 12px; align-items: end; }
+    .setup .row > div { flex: 1; }
+    button { background: #00ff88; color: #0a0a0a; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-family: inherit; font-weight: bold; font-size: 0.85em; }
+    button:hover { background: #00cc6a; }
+    button:disabled { background: #333; color: #666; cursor: not-allowed; }
+    button.danger { background: #ff4444; color: white; }
+    button.danger:hover { background: #cc3333; }
+    button.secondary { background: #333; color: #ccc; }
+    button.secondary:hover { background: #444; }
+    
+    .stats { display: flex; gap: 16px; margin-bottom: 20px; }
+    .stat { background: #1a1a1a; border: 1px solid #333; border-radius: 8px; padding: 12px 16px; flex: 1; text-align: center; }
+    .stat .value { font-size: 1.8em; font-weight: bold; color: #00ff88; }
+    .stat .label { font-size: 0.75em; color: #888; margin-top: 2px; }
+    
+    .task-list { display: flex; flex-direction: column; gap: 12px; }
+    .task { background: #1a1a1a; border: 1px solid #333; border-radius: 8px; padding: 16px; transition: border-color 0.2s; }
+    .task:hover { border-color: #00ff88; }
+    .task.urgent { border-left: 3px solid #ff8800; }
+    .task .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .task .type { background: #333; color: #00ff88; padding: 2px 8px; border-radius: 12px; font-size: 0.75em; text-transform: uppercase; }
+    .task .type.urgent { background: #442200; color: #ff8800; }
+    .task .url { color: #4488ff; font-size: 0.85em; word-break: break-all; }
+    .task .url a { color: #4488ff; text-decoration: none; }
+    .task .url a:hover { text-decoration: underline; }
+    .task .instructions { color: #ccc; font-size: 0.85em; margin: 8px 0; padding: 8px; background: #111; border-radius: 4px; }
+    .task .actions { display: flex; gap: 8px; margin-top: 12px; }
+    .task .meta { color: #666; font-size: 0.75em; margin-top: 8px; }
+    
+    .empty { text-align: center; color: #666; padding: 40px; font-size: 0.9em; }
+    .empty .icon { font-size: 3em; margin-bottom: 12px; }
+    
+    .completion-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid #333; }
+    .completion-form textarea { background: #0a0a0a; border: 1px solid #444; color: #fff; padding: 8px; border-radius: 4px; width: 100%; font-family: inherit; font-size: 0.85em; min-height: 60px; resize: vertical; }
+    .completion-form textarea:focus { outline: none; border-color: #00ff88; }
+    
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .status-dot.connected { background: #00ff88; }
+    .status-dot.disconnected { background: #ff4444; }
+    
+    .toast { position: fixed; top: 20px; right: 20px; background: #00ff88; color: #0a0a0a; padding: 12px 20px; border-radius: 8px; font-weight: bold; transform: translateX(120%); transition: transform 0.3s; z-index: 100; }
+    .toast.show { transform: translateX(0); }
+    .toast.error { background: #ff4444; color: white; }
+
+    @media (max-width: 600px) {
+      .stats { flex-direction: column; }
+      .setup .row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <h1>🦝 Agency Completion — Operator Dashboard</h1>
+  <p class="subtitle"><span class="status-dot disconnected" id="statusDot"></span>Help AI agents complete tasks they can't do alone</p>
+
+  <div class="setup">
+    <div class="row">
+      <div>
+        <label>Server URL</label>
+        <input id="serverUrl" value="http://localhost:3456" placeholder="http://localhost:3456">
+      </div>
+      <div>
+        <label>Operator Key</label>
+        <input id="operatorKey" type="password" placeholder="op_..." value="">
+      </div>
+      <div style="flex: 0;">
+        <label>&nbsp;</label>
+        <button onclick="connect()">Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="value" id="availableCount">-</div>
+      <div class="label">Available Tasks</div>
+    </div>
+    <div class="stat">
+      <div class="value" id="completedCount">-</div>
+      <div class="label">Completed</div>
+    </div>
+    <div class="stat">
+      <div class="value" id="earningsCount">-</div>
+      <div class="label">Earnings</div>
+    </div>
+  </div>
+
+  <div id="taskList" class="task-list">
+    <div class="empty">
+      <div class="icon">🔌</div>
+      Enter your operator key and connect to see available tasks.
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let serverUrl = '';
+    let operatorKey = '';
+    let pollInterval = null;
+    let completedTasks = 0;
+    let earnings = 0;
+
+    function toast(msg, isError) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast show' + (isError ? ' error' : '');
+      setTimeout(() => t.className = 'toast', 3000);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(serverUrl + path, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + operatorKey,
+          ...(opts.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'Request failed' }));
+        throw new Error(err.error || 'Request failed');
+      }
+      return res.json();
+    }
+
+    async function connect() {
+      serverUrl = document.getElementById('serverUrl').value.replace(/\/$/, '');
+      operatorKey = document.getElementById('operatorKey').value;
+      
+      if (!operatorKey) { toast('Enter operator key', true); return; }
+      
+      try {
+        // Test connection with health check
+        const health = await fetch(serverUrl + '/health').then(r => r.json());
+        if (health.status !== 'ok') throw new Error('Server not healthy');
+        
+        // Test operator auth
+        await api('/v1/operator/tasks?limit=1');
+        
+        document.getElementById('statusDot').className = 'status-dot connected';
+        toast('Connected!');
+        
+        // Start polling
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(fetchTasks, 3000);
+        fetchTasks();
+      } catch (e) {
+        toast('Connection failed: ' + e.message, true);
+        document.getElementById('statusDot').className = 'status-dot disconnected';
+      }
+    }
+
+    async function fetchTasks() {
+      try {
+        const data = await api('/v1/operator/tasks');
+        document.getElementById('availableCount').textContent = data.count || data.tasks.length;
+        document.getElementById('completedCount').textContent = completedTasks;
+        document.getElementById('earningsCount').textContent = '$' + earnings.toFixed(2);
+        renderTasks(data.tasks);
+      } catch (e) {
+        console.error('Poll error:', e);
+      }
+    }
+
+    function renderTasks(tasks) {
+      const list = document.getElementById('taskList');
+      
+      if (!tasks || tasks.length === 0) {
+        list.innerHTML = `
+          <div class="empty">
+            <div class="icon">☕</div>
+            No tasks right now. Waiting for AI agents to need help...
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = tasks.map(task => `
+        <div class="task ${task.priority === 'urgent' ? 'urgent' : ''}" id="task-${task.id}">
+          <div class="header">
+            <span class="type ${task.priority === 'urgent' ? 'urgent' : ''}">${task.type} ${task.priority === 'urgent' ? '⚡' : ''}</span>
+            <span style="color:#666;font-size:0.75em">${task.id.substring(0, 8)}...</span>
+          </div>
+          <div class="url"><a href="${task.url}" target="_blank">${task.url}</a></div>
+          ${task.instructions ? `<div class="instructions">${escapeHtml(task.instructions)}</div>` : ''}
+          ${task.screenshot ? `<img src="data:image/png;base64,${task.screenshot}" style="max-width:100%;border-radius:4px;margin-top:8px;">` : ''}
+          <div class="actions">
+            <button onclick="claimTask('${task.id}')">🤚 Claim Task</button>
+            <button class="secondary" onclick="window.open('${task.url}', '_blank')">🔗 Open URL</button>
+          </div>
+          <div class="meta">Created: ${new Date(task.created_at + 'Z').toLocaleString()}</div>
+        </div>
+      `).join('');
+    }
+
+    async function claimTask(id) {
+      try {
+        await api(`/v1/operator/tasks/${id}/claim`, { method: 'POST' });
+        toast('Task claimed! Complete it and report back.');
+        
+        // Replace task actions with completion form
+        const taskEl = document.getElementById('task-' + id);
+        const actionsEl = taskEl.querySelector('.actions');
+        actionsEl.innerHTML = `
+          <div class="completion-form" style="width:100%">
+            <textarea id="notes-${id}" placeholder="Notes (what did you do?)"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button onclick="completeTask('${id}')">✅ Mark Complete</button>
+              <button class="danger" onclick="failTask('${id}')">❌ Can't Complete</button>
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        toast('Claim failed: ' + e.message, true);
+      }
+    }
+
+    async function completeTask(id) {
+      const notes = document.getElementById('notes-' + id)?.value || '';
+      try {
+        await api(`/v1/operator/tasks/${id}/complete`, {
+          method: 'POST',
+          body: JSON.stringify({ result: { solved: true }, notes })
+        });
+        completedTasks++;
+        earnings += 0.10; // TODO: get actual reward from task
+        toast('✅ Task completed! Nice work.');
+        fetchTasks();
+      } catch (e) {
+        toast('Complete failed: ' + e.message, true);
+      }
+    }
+
+    async function failTask(id) {
+      const notes = document.getElementById('notes-' + id)?.value || '';
+      try {
+        await api(`/v1/operator/tasks/${id}/fail`, {
+          method: 'POST',
+          body: JSON.stringify({ reason: notes || 'Unable to complete' })
+        });
+        toast('Task marked as failed.');
+        fetchTasks();
+      } catch (e) {
+        toast('Failed: ' + e.message, true);
+      }
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // Auto-connect if key is in URL hash
+    window.onload = () => {
+      const params = new URLSearchParams(window.location.hash.substring(1));
+      if (params.get('key')) {
+        document.getElementById('operatorKey').value = params.get('key');
+        if (params.get('server')) document.getElementById('serverUrl').value = params.get('server');
+        connect();
+      }
+    };
+  </script>
+</body>
+</html>

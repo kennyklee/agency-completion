@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: Agency Completion API
+  description: |
+    The human last-mile for AI agents.
+    Server-side API for managing completion requests and human operators.
+  version: 0.1.0
+  contact:
+    name: Raccoon Labs
+    url: https://raccoonlabs.ai
+
+servers:
+  - url: https://api.agencycompletion.com/v1
+
+paths:
+  /requests:
+    post:
+      summary: Create a completion request
+      description: Queue a task for human completion
+      operationId: createRequest
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequestBody'
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionRequest'
+
+  /requests/{requestId}:
+    get:
+      summary: Get request status
+      operationId: getRequest
+      security:
+        - apiKey: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Request details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionRequest'
+
+  /requests/{requestId}/cancel:
+    post:
+      summary: Cancel a pending request
+      operationId: cancelRequest
+      security:
+        - apiKey: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Request cancelled
+
+  /operator/tasks:
+    get:
+      summary: Get available tasks (operator endpoint)
+      description: Human operators poll this to find tasks to complete
+      operationId: getAvailableTasks
+      security:
+        - operatorKey: []
+      parameters:
+        - name: types
+          in: query
+          schema:
+            type: string
+          description: Comma-separated task types to filter
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Available tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OperatorTask'
+
+  /operator/tasks/{taskId}/claim:
+    post:
+      summary: Claim a task
+      operationId: claimTask
+      security:
+        - operatorKey: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task claimed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorTask'
+
+  /operator/tasks/{taskId}/complete:
+    post:
+      summary: Mark task as completed
+      operationId: completeTask
+      security:
+        - operatorKey: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                result:
+                  type: object
+                  description: Task-specific result data
+                screenshot:
+                  type: string
+                  description: Base64 proof screenshot
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Task completed
+
+  /operator/tasks/{taskId}/fail:
+    post:
+      summary: Mark task as failed
+      operationId: failTask
+      security:
+        - operatorKey: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: Why the task couldn't be completed
+      responses:
+        '200':
+          description: Task marked as failed
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: Agent API key
+    operatorKey:
+      type: http
+      scheme: bearer
+      description: Human operator API key
+
+  schemas:
+    CreateRequestBody:
+      type: object
+      required:
+        - type
+        - url
+      properties:
+        type:
+          type: string
+          enum: [captcha, signup, verification, custom]
+        url:
+          type: string
+          format: uri
+        screenshot:
+          type: string
+          description: Base64 screenshot of current state
+        browserSession:
+          type: string
+          description: Session ID for browser handoff
+        instructions:
+          type: string
+          description: Human-readable instructions
+        timeout:
+          type: integer
+          default: 300
+          description: Seconds before request times out
+        priority:
+          type: string
+          enum: [normal, urgent]
+          default: normal
+        metadata:
+          type: object
+          description: Custom data passed through
+        webhook:
+          type: string
+          format: uri
+          description: URL to POST completion event to
+
+    CompletionRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        url:
+          type: string
+        status:
+          type: string
+          enum: [queued, assigned, in_progress, completed, failed, timeout, cancelled]
+        priority:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        assignedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        duration:
+          type: number
+          description: Seconds the human took
+        operatorId:
+          type: string
+        result:
+          type: object
+        error:
+          type: string
+
+    OperatorTask:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        url:
+          type: string
+        instructions:
+          type: string
+        screenshot:
+          type: string
+        priority:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        timeoutAt:
+          type: string
+          format: date-time
+        reward:
+          type: number
+          description: Payment for completing this task (USD)
